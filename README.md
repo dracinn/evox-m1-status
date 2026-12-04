@@ -22,7 +22,8 @@ The Android boot core is proven. We are now bringing up OrangeFox recovery as th
 | OrangeFox recovery build | ✅ real artifact | full userspace, `recovery.img` + flashable zip |
 | **Recovery graphics on simpledrm** | ✅ **working** | `Atomic Commit succeed / Using drm graphics` — two upstream minuitwrp gaps fixed, see below |
 | ESP vfat log persistence | ✅ working | plain files readable from macOS — no forensic extraction needed |
-| OrangeFox full UI | 🔶 one layer away | splash resolution scaling passes; software renderer code cache was the last blocker — fix building now |
+| **OrangeFox full UI** | ✅ **working** | renders on internal panel, fully interactive — slider, settings navigation, clean shutdown all confirmed on hardware (Dec 4, v25) |
+| Input (UI navigation) | ✅ working | slider + settings navigation confirmed in OrangeFox on hardware |
 | USB host (kernel) | ❌ broken | `dwc3-apple: Failed to get reset control` — no adb/USB storage in booted OS |
 | Android HALs (graphics/audio/etc) | ❌ not started | Mesa prebuilts staged, not yet validated |
 | Userdata/metadata filesystems | ❌ unformatted | blank partitions, formattable by design |
