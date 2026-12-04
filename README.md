@@ -20,11 +20,31 @@ The Android boot core is proven. We are now bringing up OrangeFox recovery as th
 | Second-stage init as real PID 1 | ✅ survives indefinitely | services crashloop — expected without HALs |
 | SPI keyboard input | ✅ working | evdev, in kernel |
 | OrangeFox recovery build | ✅ real artifact | full userspace, `recovery.img` + flashable zip |
-| OrangeFox recovery on hardware | 🔶 crashlooping | binary SIGABRTs ~1s after start — under active diagnosis, suspected DRM/display init |
+| **Recovery graphics on simpledrm** | ✅ **working** | `Atomic Commit succeed / Using drm graphics` — two upstream minuitwrp gaps fixed, see below |
+| ESP vfat log persistence | ✅ working | plain files readable from macOS — no forensic extraction needed |
+| OrangeFox full UI | 🔶 one layer away | splash resolution scaling passes; software renderer code cache was the last blocker — fix building now |
 | USB host (kernel) | ❌ broken | `dwc3-apple: Failed to get reset control` — no adb/USB storage in booted OS |
-| Display pipeline | ❓ unproven | kernel console works (simplefb); KMS/minui untested |
 | Android HALs (graphics/audio/etc) | ❌ not started | Mesa prebuilts staged, not yet validated |
 | Userdata/metadata filesystems | ❌ unformatted | blank partitions, formattable by design |
+
+## Recovery bring-up: bugs found and fixed (Dec 4)
+
+Each boot peeled exactly one layer. In order:
+
+1. **Pixel format mismatch** — minuitwrp's compile-time options never produce `DRM_FORMAT_XRGB8888`, the only format simpledrm accepts. Patched the RGBX path: `XRGB8888` + `GGL_BGRA` (memory byte order B,G,R,X matches the UEFI framebuffer).
+2. **Qualcomm plane-count gate** — minuitwrp's DRM backend defaults to `number_of_lms = 2` (Snapdragon dual LayerMixer), corrected only when an SDE "topology" property blob exists — which non-Qualcomm devices never have. simpledrm exposes exactly 1 plane; the gate `count_planes < number_of_lms` silently returned NULL, cascading to a null-graphics SIGSEGV. Fixed: default to 1 LM; SDE topology still overrides on real Qualcomm hardware.
+3. **Wrapper recursion / missing binary** — device-overlay copies can't express "rename the built binary"; the real recovery ELF was being clobbered out of the ramdisk entirely. Fixed in post-build patching (real binary pulled from build intermediates).
+4. **cpio namesize corruption** — injection surgery must recompute header fields per entry; desynchronized streams kill boot before userspace.
+5. **No fbdev fallback possible** — kernel intentionally lacks the legacy fbdev device interface; `/proc/fb` is empty even though the kernel-internal console registers. DRM is the only graphics path — good, it's the modern one.
+6. **ashmem/memfd** — kernel correctly ships no legacy ashmem (`CONFIG_ASHMEM` off, upstream deprecated). libcutils' memfd detection demands ashmem-ioctl-on-memfd compat, which is a GKI-only kernel patch — forcing the memfd path (plain memfd_create+ftruncate+seals is all consumers need).
+
+All source fixes live as git patches in `evox-build-infra/tools/build/patches/`, applied post-sync by `fox-build.sh`. Both `graphics_drm.cpp` fixes are upstream-quality corrections — minuitwrp has never run on non-Qualcomm DRM before.
+
+## Infrastructure
+
+- **ESP vfat logging**: recovery wrapper harvests kmsg+recovery.log to `ESP:/evox/log/` — plain files, macOS-readable, no dd/strings forensics. Fallback: metadata partition as dedicated diag partition.
+- **Bidirectional sync discipline**: device tree flows local git → VM; workspace (93GB fox tree + build cache) mirrors VM → local before any teardown (`mirror-pull.sh`, auto-run by `down.sh`).
+- **Multi-device architecture**: three inheritance layers (apple-silicon-common → t8103 family → per-device deltas) documented in `evox-device-apple-m1/docs/multi-device-architecture.md`.
 
 ## The native-device vision (where this is going)
 
