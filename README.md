@@ -24,7 +24,10 @@ The Android boot core is proven. We are now bringing up OrangeFox recovery as th
 | ESP vfat log persistence | ✅ working | plain files readable from macOS — no forensic extraction needed |
 | **OrangeFox full UI** | ✅ **working** | renders on internal panel, fully interactive — slider, settings navigation, clean shutdown all confirmed on hardware (Dec 4, v25) |
 | Input (UI navigation) | ✅ working | slider + settings navigation confirmed in OrangeFox on hardware |
-| USB host (kernel) | ❌ broken | `dwc3-apple: Failed to get reset control` — no adb/USB storage in booted OS |
+| USB host (kernel) | ✅ **working** | both ports: xhci registered, devices enumerate, mass storage bound (Dec 4 — see USB saga below) |
+| USB mass storage in recovery | ✅ **working** | flash drives + hub downstream devices enumerate as sda/sdb/sdc; usb-otg in Mount page |
+| USB SuperSpeed lanes | ⚠️ pending | everything at USB2 speeds — USB3 lanes route through the crossbar mux, activation path under investigation |
+| USB gadget (adb/mtp) | ❌ pending | needs DWC3 dual-role config fix |
 | Android HALs (graphics/audio/etc) | ❌ not started | Mesa prebuilts staged, not yet validated |
 | Userdata/metadata filesystems | ❌ unformatted | blank partitions, formattable by design |
 
@@ -40,6 +43,18 @@ Each boot peeled exactly one layer. In order:
 6. **ashmem/memfd** — kernel correctly ships no legacy ashmem (`CONFIG_ASHMEM` off, upstream deprecated). libcutils' memfd detection demands ashmem-ioctl-on-memfd compat, which is a GKI-only kernel patch — forcing the memfd path (plain memfd_create+ftruncate+seals is all consumers need).
 
 All source fixes live as git patches in `evox-build-infra/tools/build/patches/`, applied post-sync by `fox-build.sh`. Both `graphics_drm.cpp` fixes are upstream-quality corrections — minuitwrp has never run on non-Qualcomm DRM before.
+
+## USB bring-up: the silent-chain investigation (Dec 4)
+
+USB showed total silence — zero probe attempts despite correct drivers, dtbs and compatibles. The unpeeling:
+
+1. **Config architecture mismatch** — the aurora reference kernel loads the entire USB chain as *modules* from its rootfs; our module-less boot chain needs every probe-critical driver built-in. Anything `=m` simply never exists for us.
+2. **The linchpin: `nvmem-apple-efuses`** — the ATC PHY reads per-device calibration from efuses at probe time; with efuses modular the phy deferred forever *silently*, and dwc3 (which takes reset+phys from the phy) never started. Flipping the Aurora initramfs module set to built-in woke the chain layer by layer.
+3. **Apple's deliberate lazy-start design** — `dwc3-apple` probe returning 0 starts *nothing*: the core waits in runtime suspend for a cable-connect event delivered through the typec PD chain. No PD controllers → no doorbell → no xhci, by design.
+4. **One misnamed Kconfig symbol** — the PD controllers (tps6598x/cd321x) defer on the typec mux provider, which is the apple display crossbar. Fragment entry used a guessed name (`MUX_APPLE_DISPLAY_CROSSBAR`) that kconfig silently dropped; the real symbol is `MUX_APPLE_DPXBAR`. One word — the entire difference.
+5. **Recovery build shadowing** — an impostor `recovery` file in the device overlay shadowed the real binary before `BOARD_RECOVERY_IMAGE_PREPARE` could preserve it; combined with `rsync -a` lacking `--delete`, the poisoned artifact replicated into every build. Fixed at the source, in git.
+
+Result: full mass-storage path operational — hub downstream enumeration included. OrangeFox can flash images from a USB stick on Apple Silicon.
 
 ## Infrastructure
 
