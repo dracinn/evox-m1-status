@@ -90,3 +90,7 @@ See [docs/roadmap-native-device.md](docs/roadmap-native-device.md).
 - [Recovery bring-up](docs/recovery-bringup.md) — OrangeFox build state, the crashloop investigation, logging architecture
 - [Roadmap: native device](docs/roadmap-native-device.md) — the install architecture we're building toward
 - [Build infrastructure](docs/build-infrastructure.md) — cloud VM, pipelines, how artifacts get made
+
+## Repo boundary
+
+This repo owns **narrative project state** (what happened, what works, what's next). Interface contracts belong in apple-silicon-multios; user-facing docs in evox-apple-silicon. Link, don't duplicate.
